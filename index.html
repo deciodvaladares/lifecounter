@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Life Counter">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Life Counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet table tool that disappears behind the game.
+   IDEA: an OLED-safe life pad — pure black ground, light only where a number is.
+   PICTURE: the panels themselves, one per seat, rotated toward each player.
+   COLOUR and TYPE: black, six warm muted player hues (little pure blue/white), Barlow Condensed numerals.
+   LAYOUT: full-screen grid of seats, one faint menu dot in the middle. */
+:root{color-scheme:dark;--ink:#d9d4cc;--mut:#8a857d;--line:#26241f;--card:#0d0c0b}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:#000;color:var(--ink);overflow:hidden;font:16px/1.45 Barlow,system-ui,sans-serif;
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;gap:4px;padding:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));transition:transform 3s ease}
+.pn{position:relative;container-type:size;overflow:hidden;border-radius:18px;background:#000;transition:background .4s,box-shadow .4s}
+.outline .pn{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 50%,#000)}
+.outline .in::before{content:'';position:absolute;top:8%;bottom:8%;left:50%;border-left:2px dashed color-mix(in srgb,var(--c) 32%,#000);-webkit-mask:linear-gradient(#000 0 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(#000 0 30%,transparent 30% 70%,#000 70%)}
+.outline .pn.pick{box-shadow:inset 0 0 0 3px var(--c)}
+.tint .pn{background:color-mix(in srgb,var(--c) 14%,#000)}
+.pn.pick{box-shadow:inset 0 0 0 3px var(--c)}
+.in{position:absolute;top:50%;left:50%;width:100cqw;height:100cqh;transform:translate(-50%,-50%) rotate(var(--r))}
+.side .in{width:100cqh;height:100cqw}
+.half{position:absolute;top:0;bottom:0;width:50%;border:0;background:transparent;padding:0;touch-action:none}
+.up{right:0}.dn{left:0}
+.half.on{background:color-mix(in srgb,var(--c) 7%,transparent)}
+.g{position:absolute;top:50%;transform:translateY(-50%);font:600 12cqmin/1 'Barlow Condensed',sans-serif;color:color-mix(in srgb,var(--c) 62%,#000)}
+.up .g{right:5%}.dn .g{left:5%}
+.life{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;transition:opacity .3s}
+.nm{font:600 clamp(11px,5.5cqmin,22px)/1 Barlow,sans-serif;color:color-mix(in srgb,var(--c) 65%,#000);letter-spacing:.02em;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.num{font:600 46cqmin/.95 'Barlow Condensed','Arial Narrow',sans-serif;color:color-mix(in srgb,var(--c) 88%,#000);font-variant-numeric:tabular-nums}
+.st{display:flex;gap:6px;min-height:6cqmin;font:600 clamp(12px,5.4cqmin,20px)/1 Barlow,sans-serif}
+.st{flex-wrap:wrap;justify-content:center;max-width:88%;row-gap:5px}
+.st span{padding:3px 8px;border-radius:99px;background:#ffffff12;color:var(--mut);white-space:nowrap}
+.st .cd{color:color-mix(in srgb,var(--pc) 85%,#000);background:color-mix(in srgb,var(--pc) 13%,#000)}
+.st .cd small{font-size:.75em;opacity:.8;margin-left:2px}
+.st .cd.bad{box-shadow:inset 0 0 0 2px var(--pc)}
+.st .bad{background:color-mix(in srgb,#e8604c 30%,#000);color:#f0b2a6}
+.dl{position:absolute;top:20%;right:9%;font:600 11cqmin/1 'Barlow Condensed',sans-serif;color:color-mix(in srgb,var(--c) 70%,#000);opacity:0;transition:opacity .25s;pointer-events:none}
+.dl.on{opacity:1}
+.out .life{opacity:.32}
+.dm{display:none;max-width:92%;font:600 16cqmin/1 'Barlow Condensed',sans-serif;text-align:center;text-wrap:balance;color:color-mix(in srgb,var(--c) 88%,#000);margin:2cqmin 0}
+.dead .num{display:none}.dead .dm{display:block}.dead .life{opacity:1}
+.dmr{display:flex;gap:6px;margin-bottom:6px}.dmr input:first-child{flex:0 0 36%}.dmr .x{flex:none;border-radius:12px}
+.num{transition:transform .15s}
+.hold .num{transform:scale(1.12);transition:transform .55s ease-out}
+.hold .nm{color:var(--c)}
+.nmi{flex:1;margin-right:10px;font:600 22px/1 Barlow,sans-serif;padding:9px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c) 60%,#000);background:#000;color:var(--ink);user-select:text;-webkit-user-select:text}
+.cm{position:absolute;inset:0;z-index:4;background:#000;border-radius:18px;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--c) 40%,#000)}
+.cmi{position:absolute;top:50%;left:50%;width:100cqw;height:100cqh;transform:translate(-50%,-50%) rotate(var(--r));display:flex;flex-direction:column}
+.cmi.side{width:100cqh;height:100cqw}
+.cell{flex:1;position:relative}
+.cell+.cell{border-top:1px solid var(--line)}
+.z{position:absolute;top:0;bottom:0;width:50%;border:0;background:transparent;padding:0;touch-action:none}
+.z:active{background:color-mix(in srgb,var(--c) 8%,transparent)}
+.cv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1cqmin;pointer-events:none;text-align:center;padding:0 14%}
+.cv small{font:600 clamp(11px,5cqmin,20px)/1.15 Barlow,sans-serif;color:var(--mut)}
+.cv b{font:600 30cqmin/.95 'Barlow Condensed',sans-serif;color:color-mix(in srgb,var(--c) 88%,#000);font-variant-numeric:tabular-nums}
+.cell+.cell b,.cell:has(+.cell) b{font-size:18cqmin}
+.cell.bad b{color:#f0846f}
+.vic{box-shadow:inset 0 0 0 3px var(--c)}
+.vic .cv i{font:600 clamp(14px,7cqmin,28px)/1 Barlow,sans-serif;font-style:normal;color:var(--c)}
+.vic .cv b{font-size:24cqmin}
+#mb{position:fixed;top:50%;left:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:1.5px solid #ffffff30;background:#000;display:grid;place-items:center;z-index:5;transition:opacity 1s,transform 3s ease}
+#mb svg{width:20px;height:20px;fill:#ffffff70}
+body.idle #mb{opacity:.14}
+#mb .ix{display:none}
+body.cmode #mb{width:92px;height:92px;margin:-46px 0 0 -46px;opacity:1;border:3px solid var(--vc)}
+body.cmode #mb .ix{display:block;width:40px;height:40px;fill:color-mix(in srgb,var(--vc) 85%,#fff)}
+body.cmode #mb .im{display:none}
+body.one #mb{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));margin-top:0}
+.roll{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1cqmin;background:#000;z-index:3;border-radius:18px;transition:box-shadow .4s}
+.rolling .roll{display:flex}
+.roll b{font:600 40cqmin/.95 'Barlow Condensed',sans-serif;color:color-mix(in srgb,var(--c) 88%,#000);font-variant-numeric:tabular-nums;transition:opacity .4s}
+.roll i{font:600 clamp(12px,5.5cqmin,22px)/1.2 Barlow,sans-serif;font-style:normal;color:var(--mut);min-height:1.2em}
+.roll.lose b{opacity:.28}
+.roll.win{box-shadow:inset 0 0 0 4px var(--c)}
+.roll.win i:last-child{color:var(--c)}
+#shade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:8;opacity:0;transition:opacity 1.2s}
+</style>
+<div id="app" aria-label="Life totals"></div>
+<button id="mb" aria-label="Menu"><svg class="ix" viewBox="0 0 24 24"><path d="M5.6 4.2 12 10.6l6.4-6.4 1.4 1.4-6.4 6.4 6.4 6.4-1.4 1.4-6.4-6.4-6.4 6.4-1.4-1.4 6.4-6.4-6.4-6.4z"/></svg><svg class="im" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg></button>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:10;background:#000000e6;display:none;container-type:size}
+.sheet.on{display:block}
+.rot{position:absolute;top:50%;left:50%;width:100cqw;height:100cqh;transform:translate(-50%,-50%) rotate(var(--r,0deg));display:grid;place-items:center;padding:16px}
+.rot.side{width:100cqh;height:100cqw}
+#cr{place-items:end center;padding:10px}
+#cr:not(.side) .card{max-height:80%}
+#cr .card{border:2px solid color-mix(in srgb,var(--c) 70%,#000);animation:slide .25s ease-out}
+@keyframes slide{from{transform:translateY(60px);opacity:0}}
+.card{width:100%;max-width:460px;max-height:100%;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;user-select:text}
+#ct{cursor:pointer;padding:6px 0;flex:1;display:flex;align-items:center;gap:10px;min-height:44px}#ct svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.card h2{font:600 26px/1.1 'Barlow Condensed',sans-serif;margin:0 0 14px;display:flex;justify-content:space-between;align-items:center}
+.tabs{display:flex;padding:4px;gap:4px;border-radius:14px;background:#161512;border:1px solid var(--line);margin-bottom:10px}
+.tabs button{flex:1;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--mut);font-weight:600}
+.tabs button[aria-selected=true]{background:#2a2620;color:#fff}
+.ctn{cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px}.ctn svg{flex:none;width:20px;height:20px;fill:none;stroke:var(--mut);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ctn.sm{font-size:20px}.names{flex:1;display:flex;flex-direction:column}
+.acc{margin-top:20px;border-top:1px solid var(--line);padding-top:6px}
+.acc summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font:600 13px/1 Barlow,sans-serif;color:var(--mut);list-style:none}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary::after{content:'+';font-size:22px;font-weight:400}.acc[open] summary::after{content:'−'}
+.card h3{font:600 13px/1 Barlow,sans-serif;color:var(--mut);margin:20px 0 8px}
+.x{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;font-size:20px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#161512;flex:1 0 auto}
+.seg button[aria-pressed=true]{background:#2a2620;border-color:#6b6255;color:#fff}
+.btn.warn{border-color:#5a2a22;color:#f0b2a6}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.res{font:600 44px/1 'Barlow Condensed',sans-serif;text-align:center;min-height:52px;margin-top:10px;color:#e3a53b}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+input[type=text]{width:100%;min-height:44px;font-size:16px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:#161512;color:var(--ink)}
+input[type=range]{width:100%;accent-color:#b9a98f;height:44px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:44px;height:44px;border-radius:50%;border:2px solid transparent;background:var(--c)}
+.sw button[aria-pressed=true]{border-color:#fff}
+.stp{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.stp span{flex:1}.stp b{font:600 28px/1 'Barlow Condensed',sans-serif;width:44px;text-align:center}
+.stp button{width:48px;height:44px;border-radius:12px;border:1px solid var(--line);background:#161512;font-size:22px}
+.stp.bad b{color:#f0846f}
+:focus-visible{outline:2px solid #e3a53b;outline-offset:2px}
+</style>
+<div class="sheet" id="menu"><div class="rot"><div class="card">
+  <h2>Game <button class="x" data-act="close" aria-label="Close">×</button></h2>
+  <div class="tabs" role="tablist"><button role="tab" data-act="mode" data-v="ffa">Free-for-all</button><button role="tab" data-act="mode" data-v="duo">Duos</button></div>
+  <p class="note" id="duonote" style="margin:0 0 4px">Two-Headed Giant: two teams of two, each team shares one life total. 15 poison knocks a team out.</p>
+  <div id="pls"><h3>Players</h3><div class="seg" data-set="n"></div></div>
+  <h3>Starting life</h3><div class="seg" data-set="start"></div>
+  <div class="row" style="margin-top:14px"><button class="btn warn" data-act="reset" id="rst">New game</button><button class="btn" data-act="undo" id="und">Undo</button></div>
+  <p class="note">Tap the left side of a panel to lose life, the right side to gain. Tap a life number for that player's menu (name, poison, partners, colour). Hold it to record commander damage they took.</p>
+  <h3>Randomizers</h3>
+  <div class="row"><button class="btn" data-act="d20">d20</button><button class="btn" data-act="d6">d6</button><button class="btn" data-act="coin">Coin</button></div>
+  <button class="btn" data-act="first" style="width:100%;margin-top:6px;border-color:#6b6255">Roll for first player</button>
+  <div class="res" id="res" aria-live="polite"></div>
+  <h3>Screen care (burn-in protection)</h3>
+  <div class="note" style="margin:0 0 8px">Pixel shift — nudges everything a few pixels every 40 s so no pixel lights the same spot for hours.</div>
+  <div class="seg" data-set="shift"></div>
+  <div class="note" style="margin:12px 0 8px">Auto-dim when nobody touches the screen. First tap only wakes it.</div>
+  <div class="seg" data-set="dim"></div>
+  <div class="note" style="margin:12px 0 0">Brightness <span id="bv"></span></div>
+  <input type="range" id="br" min="35" max="100" step="5" aria-label="Brightness">
+  <div class="note" style="margin:4px 0 8px">Panel style — Black keeps the background pixels fully off. Outlined adds thin lines showing each panel and its − / + sides.</div>
+  <div class="seg" data-set="style"></div>
+  <div class="row" style="margin-top:12px"><button class="btn" data-act="awake" id="awk">Keep screen on: off</button><button class="btn" data-act="fs">Fullscreen</button></div>
+  <p class="note" id="awn"></p>
+  <details class="acc"><summary>Death messages</summary>
+  <p class="note" style="margin:0 0 8px">When a player with this name is out, the message replaces their life total.</p>
+  <div id="dms"></div><button class="btn" data-act="dmadd" style="width:100%">Add name</button></details>
+</div></div></div>
+
+<div class="sheet" id="cnt"><div class="rot" id="cr"><div class="card" id="cc"></div></div></div>
+<div id="shade"></div>
+
+<script>
+{
+const COLORS=['#e8604c','#e3a53b','#5fbf77','#3fb5b0','#b48be0','#e07fb0'];
+const KEY='lifecount-v1';
+const def=()=>({n:2,start:20,players:COLORS.map((c,i)=>({name:'Player '+(i+1),color:c,life:20,poison:0,cmd:[0,0,0,0,0,0],cmd2:[0,0,0,0,0,0],partner:false})),
+  set:{shift:3,dim:3,bright:100,style:'black'}});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))||def()}catch(e){S=def()}
+if(!Array.isArray(S.deaths))S.deaths=[{name:'Gabriel',msg:'Gaybriel is Gay'},{name:'Mariana',msg:'Viva Mariana'},{name:'Décio',msg:'Suka Blyat'}];
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+const deathMsg=n=>{const k=norm(n);const d=k&&S.deaths.find(x=>norm(x.name)==k&&x.msg.trim());return d?d.msg:''};
+S.players.forEach(p=>{p.cmd2=p.cmd2||[0,0,0,0,0,0];p.partner=!!p.partner});
+const mk=(m)=>m=='duo'?{n:2,start:30,players:[0,1].map(t=>({name:'Team '+(t+1),members:['Player '+(t*2+1),'Player '+(t*2+2)],color:COLORS[t*2],life:30,poison:0,cmd:[0,0,0,0,0,0],cmd2:[0,0,0,0,0,0],partner:true}))}
+  :{n:2,start:20,players:def().players};
+S.mode=S.mode||'ffa';S.store=S.store||{};
+const duo=()=>S.mode=='duo';
+const dn=p=>p.members?p.members.join(' & '):p.name;
+const pdm=p=>p.members?(p.members.map(deathMsg).find(Boolean)||''):deathMsg(p.name);
+function setMode(m){if(m==S.mode)return;S.store[S.mode]={n:S.n,start:S.start,players:S.players};
+  const t=S.store[m]||mk(m);S.n=t.n;S.start=t.start;S.players=t.players;S.mode=m;undo=[];pd=[0,0,0,0,0,0];save();layout();drawMenu()}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=s=>document.querySelector(s),app=$('#app'),body=document.body;
+let undo=[],spec=[],pd=[0,0,0,0,0,0],pdT=[],dimmed=false,last=Date.now(),swallow=false,lock=null,wantAwake=false;
+
+function seats(n){
+  if(n==1)return{c:1,r:1,s:[{r:0}]};
+  if(n==2)return{c:1,r:2,s:[{r:180},{r:0}]};
+  const s=[];for(let i=0;i<n;i++)s.push(n%2&&i==n-1?{r:0,span:1}:{r:i%2?270:90});
+  return{c:2,r:Math.ceil(n/2),s};
+}
+const dots='<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+function layout(){
+  cmV=-1;body.classList.remove('cmode');$('#mb').setAttribute('aria-label','Menu');
+  const L=seats(S.n);spec=L.s;
+  app.style.gridTemplateColumns=`repeat(${L.c},minmax(0,1fr))`;app.style.gridTemplateRows=`repeat(${L.r},minmax(0,1fr))`;
+  app.innerHTML=L.s.map((p,i)=>`<div class="pn${p.r%180?' side':''}" id="p${i}" style="--r:${p.r}deg;${p.span?'grid-column:1/-1':''}">
+    <div class="in"><button class="half up" data-i="${i}" data-s="1" aria-label="Gain life"><span class="g">+</span></button>
+    <button class="half dn" data-i="${i}" data-s="-1" aria-label="Lose life"><span class="g">−</span></button>
+    <div class="life"><div class="nm"></div><div class="num"></div><div class="dm"></div><div class="st"></div></div>
+    <div class="dl"></div><div class="roll"><i></i><b></b><i></i></div></div></div>`).join('');
+  body.classList.toggle('one',S.n==1);body.classList.toggle('tint',S.set.style=='tint');body.classList.toggle('outline',S.set.style=='outline');
+  for(let i=0;i<S.n;i++)paint(i);
+}
+function cmdMax(p){let m=0;for(let j=0;j<S.n;j++){m=Math.max(m,p.cmd[j]);if(S.players[j].partner)m=Math.max(m,p.cmd2[j])}return m}
+const PL=()=>duo()?15:10;
+function isOut(p){return p.life<=0||p.poison>=PL()||cmdMax(p)>=21}
+function paint(i){
+  const el=$('#p'+i);if(!el)return;const p=S.players[i];
+  el.style.setProperty('--c',p.color);
+  el.querySelector('.nm').textContent=dn(p);
+  el.querySelector('.num').textContent=p.life;
+  const out=isOut(p),dm=out?pdm(p):'';
+  el.classList.toggle('out',out);el.classList.toggle('dead',!!dm);el.querySelector('.dm').textContent=dm;
+  const st=el.querySelector('.st');st.innerHTML='';
+  if(p.poison){const b=document.createElement('span');b.textContent=p.poison+' poison';if(p.poison>=PL())b.className='bad';st.append(b)}
+  for(let j=0;j<S.n;j++){if(j==i)continue;const q=S.players[j];
+    const tg=q.members?q.members.map(m=>m.length>8?m.slice(0,7)+'…':m):[q.partner?'C1':'','P'];
+    [[p.cmd[j],tg[0]],[q.partner?p.cmd2[j]:0,tg[1]]].forEach(([v,tag])=>{if(!v)return;
+      const b=document.createElement('span');b.className='cd'+(v>=21?' bad':'');b.style.setProperty('--pc',q.color);
+      b.title=dn(q)+' '+tag+': '+v+' commander damage';b.textContent=v;
+      if(tag){const t=document.createElement('small');t.textContent=tag;b.append(t)}st.append(b)})}
+  const d=el.querySelector('.dl');d.textContent=pd[i]?(pd[i]>0?'+':'')+pd[i]:'';d.classList.toggle('on',!!pd[i]);
+}
+function change(i,d,rec=true){
+  S.players[i].life+=d;pd[i]+=d;clearTimeout(pdT[i]);pdT[i]=setTimeout(()=>{pd[i]=0;paint(i)},1800);
+  if(rec)push({t:'life',i,d});save();paint(i);try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}
+}
+function push(a){undo.push(a);if(undo.length>100)undo.shift()}
+function doUndo(){
+  const a=undo.pop();if(!a)return;const p=S.players[a.i];
+  if(a.t=='life')change(a.i,-a.d,false);
+  else if(a.t=='poison')p.poison-=a.d;
+  else if(a.t=='cmd'){(a.w==2?p.cmd2:p.cmd)[a.j]-=a.d;p.life+=a.d}
+  save();paint(a.i);drawCm();
+}
+
+/* roll for first player: everyone rolls a d20 on their own panel, ties reroll */
+let rollState=0,rollT=[];
+const R20=()=>1+Math.floor(Math.random()*20);
+const rq=i=>$('#p'+i+' .roll');
+function rollFirst(){
+  endRoll();rollState=1;body.classList.add('rolling');
+  for(let i=0;i<S.n;i++){const r=rq(i);r.className='roll';r.children[0].textContent='d20';r.children[2].textContent=''}
+  round([...Array(S.n).keys()],1);
+}
+function round(ids,n){
+  ids.forEach(i=>{const r=rq(i);r.className='roll';r.children[0].textContent=n>1?'Reroll '+(n-1):'d20';r.children[2].textContent=''});
+  const spin=setInterval(()=>ids.forEach(i=>rq(i).children[1].textContent=R20()),70);rollT.push(spin);
+  rollT.push(setTimeout(()=>{
+    clearInterval(spin);
+    const v={};ids.forEach(i=>{v[i]=R20();rq(i).children[1].textContent=v[i]});
+    const max=Math.max(...ids.map(i=>v[i])),top=ids.filter(i=>v[i]==max);
+    try{navigator.vibrate&&navigator.vibrate(20)}catch(e){}
+    ids.forEach(i=>{const r=rq(i);
+      if(v[i]<max){r.classList.add('lose');r.children[2].textContent=''}
+      else if(top.length>1)r.children[2].textContent='Tie — rolling again';
+      else{r.classList.add('win');r.children[2].textContent='Goes first!';$('#res').textContent=dn(S.players[i])+' goes first ('+max+')'}
+    });
+    if(top.length>1)rollT.push(setTimeout(()=>round(top,n+1),1400));
+    else{rollState=2;rollT.push(setTimeout(endRoll,9000))}
+  },1100));
+}
+function endRoll(){rollT.forEach(t=>{clearTimeout(t);clearInterval(t)});rollT=[];rollState=0;body.classList.remove('rolling')}
+
+/* tap = 1, hold = 10 repeating; multi-touch safe */
+const press={};
+app.addEventListener('pointerdown',e=>{
+  if(rollState){e.preventDefault();if(rollState==2)endRoll();return}
+  const cm=e.target.closest('.cm');
+  if(cm){e.preventDefault();if(cm.classList.contains('vic')){exitCmd();return}
+    const z=e.target.closest('.z');if(!z)return;const c=z.closest('.cell');cmdChange(cmV,+c.dataset.j,+c.dataset.w,+z.dataset.d);return}
+  const h=e.target.closest('.half');if(!h)return;e.preventDefault();
+  const i=+h.dataset.i,s=+h.dataset.s,k=e.pointerId;h.classList.add('on');
+  try{h.setPointerCapture(k)}catch(x){}
+  const pn=$('#p'+i),nr=pn.querySelector('.num').getBoundingClientRect(),pad=12;
+  const onNum=e.clientX>nr.left-pad&&e.clientX<nr.right+pad&&e.clientY>nr.top-pad&&e.clientY<nr.bottom+pad;
+  const P=press[k]={h,i,s,pn,onNum,fired:false};if(onNum)h.classList.remove('on');
+  if(onNum){pn.classList.add('hold');
+    P.t=setTimeout(()=>{P.fired=true;pn.classList.remove('hold');h.classList.remove('on');try{navigator.vibrate&&navigator.vibrate(25)}catch(x){}S.n>1?enterCmd(i):openCnt(i)},550)}
+  else P.t=setTimeout(()=>{P.fired=true;change(i,10*s);P.r=setInterval(()=>change(i,10*s),650)},450);
+});
+const end=(e,apply)=>{const P=press[e.pointerId];if(!P)return;clearTimeout(P.t);clearInterval(P.r);P.h.classList.remove('on');P.pn.classList.remove('hold');
+  if(apply&&!P.fired)P.onNum?openCnt(P.i):change(P.i,P.s);delete press[e.pointerId]};
+app.addEventListener('pointerup',e=>end(e,true));
+app.addEventListener('pointercancel',e=>end(e,false));
+app.addEventListener('contextmenu',e=>e.preventDefault());
+
+/* rename by tapping the name at the top of the hold screen */
+function rename(i,m,nm){
+  if(!nm||nm.style.display=='none')return;const p=S.players[i];
+  const inp=document.createElement('input');inp.type='text';inp.className='nmi';inp.maxLength=18;inp.value=m<0?p.name:p.members[m];inp.setAttribute('aria-label','Player name');inp.autocomplete='off';
+  nm.style.display='none';nm.after(inp);inp.focus();inp.select();
+  inp.addEventListener('blur',()=>{const v=inp.value.trim();if(m<0)p.name=v||'Player '+(i+1);else p.members[m]=v||'Player '+(i*2+m+1);
+    inp.remove();nm.style.display='';nm.firstChild.textContent=m<0?p.name:p.members[m];save();for(let k=0;k<S.n;k++)paint(k)},{once:true});
+  inp.addEventListener('keydown',ev=>{if(ev.key=='Enter')inp.blur()});
+}
+
+/* commander damage mode: victim's panel shows their life, every other panel shows damage that player's commander(s) dealt them */
+let cmV=-1;
+function enterCmd(v){document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));cmV=v;drawCm()}
+function exitCmd(){cmV=-1;drawCm()}
+function drawCm(){
+  body.classList.toggle('cmode',cmV>=0);const mb=$('#mb');mb.setAttribute('aria-label',cmV>=0?'Close commander damage':'Menu');
+  if(cmV>=0)body.style.setProperty('--vc',S.players[cmV].color);
+  for(let i=0;i<S.n;i++){
+    const pn=$('#p'+i);let o=pn.querySelector('.cm');
+    if(cmV<0){o&&o.remove();continue}
+    if(!o){o=document.createElement('div');pn.append(o)}
+    const v=S.players[cmV],rv=spec[cmV].r,sd=rv%180?' side':'';o.style.setProperty('--r',rv+'deg');
+    if(i==cmV){o.className='cm vic';o.innerHTML='<div class="cmi'+sd+'"><div class="cv"><small>Commander damage to</small><i></i><b></b></div></div>';
+      o.querySelector('i').textContent=dn(v);o.querySelector('b').textContent=v.life;continue}
+    const q=S.players[i],cells=q.members?[[1,'From '+q.members[0],v.cmd[i]],[2,'From '+q.members[1],v.cmd2[i]]]
+      :[[1,q.partner?q.name+' · commander 1':'From '+q.name,v.cmd[i]]];
+    if(q.partner&&!q.members)cells.push([2,q.name+' · partner',v.cmd2[i]]);
+    o.className='cm';
+    o.innerHTML=`<div class="cmi${sd}">`+cells.map(([w,l,n])=>`<div class="cell${n>=21?' bad':''}" data-j="${i}" data-w="${w}"><button class="z dn" data-d="-1" aria-label="Less damage"><span class="g">−</span></button><button class="z up" data-d="1" aria-label="More damage"><span class="g">+</span></button><div class="cv"><small></small><b>${n}</b></div></div>`).join('')+'</div>';
+    o.querySelectorAll('.cv small').forEach((s,k)=>s.textContent=cells[k][1]);
+  }
+}
+function cmdChange(v,j,w,d){
+  const p=S.players[v],arr=w==2?p.cmd2:p.cmd;if(arr[j]+d<0)return;
+  arr[j]+=d;change(v,-d,false);push({t:'cmd',i:v,j,w,d});save();paint(v);drawCm();
+}
+
+/* counters sheet, rotated toward the player */
+let ci=0;
+function openCnt(i){
+  ci=i;const r=spec[i].r,rot=$('#cr');rot.style.setProperty('--c',S.players[i].color);rot.style.setProperty('--r',r+'deg');rot.classList.toggle('side',r%180!=0);
+  drawCnt();$('#cnt').classList.add('on');
+}
+function stp(val,act,bad,j,w){const x=j!=null?`data-j="${j}" data-w="${w||1}"`:'';return`<div class="stp${bad?' bad':''}"><span></span><button data-act="${act}" data-d="-1" ${x} aria-label="Decrease">−</button><b>${val}</b><button data-act="${act}" data-d="1" ${x} aria-label="Increase">+</button></div>`}
+function drawCnt(){
+  const p=S.players[ci],c=$('#cc');$('#cr').style.setProperty('--c',p.color);
+  let h=`<h2><div class="names">${p.members?'<span class="ctn" data-m="0"></span><span class="ctn" data-m="1"></span>':'<span class="ctn" data-m="-1"></span>'}</div><button class="x" data-act="close" aria-label="Close">×</button></h2>
+  ${S.n>1?`<button class="btn" data-act="cmode" style="width:100%;min-height:56px;border-color:color-mix(in srgb,${p.color} 60%,#000)">Commander damage ${p.members?'we':'I'} took</button>
+  <p class="note">Every other panel switches to show the damage that player's commander dealt you. Tap their + / − to change it. Your life updates too.</p>`:''}
+  <h3>Poison (${PL()} = out)</h3>${stp(p.poison,'poi',p.poison>=PL())}`;
+  const labels=['Poison'];
+  if(!p.members)h+=`<h3>My commanders</h3><div class="seg"><button data-act="partner" data-v="0" aria-pressed="${!p.partner}">One commander</button><button data-act="partner" data-v="1" aria-pressed="${p.partner}">Partners (two)</button></div>
+  <p class="note">With partners on, the other players track damage from each of your commanders separately.</p>`;
+  h+=`<h3>Colour</h3><div class="sw">${COLORS.map(k=>`<button data-act="col" data-c="${k}" style="--c:${k}" aria-pressed="${k==p.color}" aria-label="Colour"></button>`).join('')}</div>`;
+  c.innerHTML=h;
+  c.querySelectorAll('.ctn').forEach(ct=>{const m=+ct.dataset.m;ct.textContent=m<0?p.name:p.members[m];if(m>=0)ct.classList.add('sm');
+    ct.insertAdjacentHTML('beforeend','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>');ct.setAttribute('aria-label','Rename player');
+    ct.setAttribute('role','button');ct.tabIndex=0;ct.onclick=()=>rename(ci,m,ct);ct.onkeydown=ev=>{if(ev.key=='Enter')rename(ci,m,ct)}});
+  c.querySelectorAll('.stp span').forEach((s,k)=>{s.textContent=labels[k]||''});
+}
+
+/* menu */
+const opts={n:[1,2,3,4,5,6],start:[20,25,30,40],shift:[[0,'Off'],[3,'Gentle'],[6,'Strong']],dim:[[0,'Never'],[1,'1 min'],[3,'3 min'],[5,'5 min']],style:[['black','Black'],['outline','Outlined'],['tint','Tinted']]};
+function drawMenu(){
+  document.querySelectorAll('[data-set]').forEach(g=>{
+    const k=g.dataset.set,cur=k=='n'||k=='start'?S[k]:S.set[k];
+    g.innerHTML=(k=='start'&&duo()?[30,40,60]:opts[k]).map(o=>{const v=Array.isArray(o)?o[0]:o,l=Array.isArray(o)?o[1]:o;
+      return`<button data-act="set" data-k="${k}" data-v="${v}" aria-pressed="${v==cur}">${l}</button>`}).join('');
+  });
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v==S.mode));
+  $('#pls').style.display=duo()?'none':'';$('#duonote').style.display=duo()?'':'none';
+  drawDm();$('#br').value=S.set.bright;$('#bv').textContent=S.set.bright+'%';
+  $('#und').disabled=!undo.length;$('#und').style.opacity=undo.length?1:.4;
+}
+function drawDm(){
+  const w=$('#dms');w.innerHTML=S.deaths.map((d,x)=>`<div class="dmr"><input type="text" data-x="${x}" data-f="name" placeholder="Name" maxlength="18" aria-label="Name"><input type="text" data-x="${x}" data-f="msg" placeholder="Message" maxlength="40" aria-label="Message"><button class="x" data-act="dmdel" data-x="${x}" aria-label="Remove">×</button></div>`).join('');
+  w.querySelectorAll('input').forEach(i=>i.value=S.deaths[+i.dataset.x][i.dataset.f]);
+}
+$('#dms').addEventListener('input',e=>{const i=e.target;if(!i.dataset.f)return;S.deaths[+i.dataset.x][i.dataset.f]=i.value;save();for(let k=0;k<S.n;k++)paint(k)});
+function newGame(){S.players.forEach(p=>{p.life=S.start;p.poison=0;p.cmd=[0,0,0,0,0,0];p.cmd2=[0,0,0,0,0,0]});pd=[0,0,0,0,0,0];undo=[];save();layout()}
+let rstArm=0;
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,res=$('#res');
+  if(a=='close'){document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));return}
+  if(a=='set'){const k=b.dataset.k,v=b.dataset.v,num=isNaN(+v)?v:+v;
+    if(k=='n'){S.n=num;layout()}else if(k=='start'){S.start=num;newGame()}else{S.set[k]=num;if(k=='style')layout();shiftNow();shade()}
+    save();drawMenu();return}
+  if(a=='reset'){if(Date.now()-rstArm<3000){newGame();b.textContent='New game';rstArm=0;res.textContent='New game'}else{rstArm=Date.now();b.textContent='Tap again to reset';setTimeout(()=>b.textContent='New game',3000)}return}
+  if(a=='undo'){doUndo();drawMenu();return}
+  if(a=='dmadd'){S.deaths.push({name:'',msg:''});save();drawDm();const ins=document.querySelectorAll('#dms .dmr:last-child input');ins[0]&&ins[0].focus();return}
+  if(a=='dmdel'){S.deaths.splice(+b.dataset.x,1);save();drawDm();for(let k=0;k<S.n;k++)paint(k);return}
+  const R=n=>1+Math.floor(Math.random()*n);
+  if(a=='d20')res.textContent='d20 → '+R(20);
+  if(a=='d6')res.textContent='d6 → '+R(6);
+  if(a=='coin')res.textContent=R(2)==1?'Heads':'Tails';
+  if(a=='first'){document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('on'));rollFirst();return}
+  if(a=='fs'){try{const d=document.documentElement;(document.fullscreenElement?document.exitFullscreen():d.requestFullscreen()).catch(()=>{$('#awn').textContent='Fullscreen is blocked here — open the page directly in your browser.'})}catch(x){}}
+  if(a=='awake'){wantAwake=!wantAwake;awake()}
+  const p=S.players[ci];
+  if(a=='col'){p.color=b.dataset.c;save();for(let k=0;k<S.n;k++)paint(k);drawCnt()}
+  if(a=='poi'){const d=+b.dataset.d;if(p.poison+d<0)return;p.poison+=d;push({t:'poison',i:ci,d});save();paint(ci);drawCnt()}
+  if(a=='cmd'){const d=+b.dataset.d,j=+b.dataset.j,w=+b.dataset.w||1,arr=w==2?p.cmd2:p.cmd;if(arr[j]+d<0)return;arr[j]+=d;p.life-=d;push({t:'cmd',i:ci,j,w,d});save();paint(ci);drawCnt()}
+  if(a=='mode'){setMode(b.dataset.v);return}
+  if(a=='cmode'){enterCmd(ci);return}
+  if(a=='partner'){p.partner=b.dataset.v=='1';save();for(let k=0;k<S.n;k++)paint(k);drawCnt()}
+});
+document.querySelectorAll('.sheet').forEach(sh=>sh.addEventListener('click',e=>{if(e.target==sh||e.target.classList.contains('rot'))sh.classList.remove('on')}));
+$('#mb').addEventListener('click',()=>{endRoll();if(cmV>=0){exitCmd();return}drawMenu();$('#menu').classList.add('on')});
+$('#br').addEventListener('input',e=>{S.set.bright=+e.target.value;$('#bv').textContent=S.set.bright+'%';shade();save()});
+
+/* screen care: pixel shift, idle fade, auto-dim, brightness */
+const orbit=[[0,0],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];let oi=0;
+function shiftNow(){const a=S.set.shift,[x,y]=orbit[oi%9];const t=`translate(${x*a}px,${y*a}px)`;app.style.transform=t;$('#mb').style.transform=t}
+setInterval(()=>{oi++;shiftNow()},40000);
+function shade(){$('#shade').style.opacity=dimmed?.82:(1-S.set.bright/100)}
+setInterval(()=>{const idle=Date.now()-last;body.classList.toggle('idle',idle>8000);
+  if(S.set.dim&&!dimmed&&idle>S.set.dim*60000){dimmed=true;shade()}},2000);
+document.addEventListener('pointerdown',e=>{last=Date.now();body.classList.remove('idle');
+  if(dimmed){dimmed=false;shade();swallow=true;e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener('click',e=>{if(swallow){swallow=false;e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener('pointerup',()=>{setTimeout(()=>swallow=false,350)},true);
+
+async function awake(){
+  const btn=$('#awk'),n=$('#awn');
+  if(!wantAwake){try{lock&&await lock.release()}catch(x){}lock=null;btn.textContent='Keep screen on: off';n.textContent='';return}
+  try{lock=await navigator.wakeLock.request('screen');btn.textContent='Keep screen on: on';n.textContent='Auto-dim and pixel shift keep protecting the screen while it stays on.'}
+  catch(x){wantAwake=false;btn.textContent='Keep screen on: off';n.textContent='This view can\'t keep the screen on. Open the page directly in your browser, or raise your phone\'s screen timeout.'}
+}
+document.addEventListener('visibilitychange',()=>{if(wantAwake&&document.visibilityState=='visible')awake()});
+
+layout();shiftNow();shade();
+}
+</script>
+<script>
+if('serviceWorker' in navigator){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
